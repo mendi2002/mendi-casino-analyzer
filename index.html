@@ -6,7 +6,7 @@
 <title>Mendi Casino Analyzer</title>
 <style>
 :root{color-scheme:dark;--bg:#080b12;--panel:#111827;--line:#263244;--muted:#9aa8ba;--text:#eef3fb;--blue:#38bdf8;--green:#34d399;--red:#fb7185;--gold:#fbbf24}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#17243a 0,#080b12 55%);color:var(--text);font:15px system-ui,Arial,sans-serif;min-height:100vh}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#17243a 0,#080b12 55%);color:var(--text);font:15px system-ui,Arial,sans-serif;min-height:100vh;touch-action:pan-y}
 header{padding:22px 16px 12px;max-width:1000px;margin:auto}h1{font-size:clamp(24px,5vw,34px);margin:0;letter-spacing:-1px}h1 span{color:var(--blue)}header p{color:var(--muted);margin:7px 0}
 main{max-width:1000px;margin:auto;padding:12px 16px 40px}.tabs{display:flex;gap:8px;margin:8px 0 16px}.tab,button{border:1px solid var(--line);border-radius:12px;padding:11px 15px;background:#172235;color:var(--text);font-weight:650;cursor:pointer}.tab.active{background:#12334a;border-color:var(--blue);color:#bcecff}
 .panel{background:linear-gradient(145deg,#121c2b,#0e1521);border:1px solid var(--line);border-radius:18px;padding:17px;margin-bottom:14px;box-shadow:0 12px 35px #0005}
@@ -75,19 +75,31 @@ el('importAviator').onclick=()=>{const lines=el('aBatch').value.split(/\r?\n/).m
 el('addBacbo').onclick=()=>{bacbo.push({value:el('outcome').value,time:Date.now()});save();renderB()};el('importBacbo').onclick=()=>{const lines=el('bBatch').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(!lines.length){alert('Cola pelo menos um resultado.');return}const map={'PLAYER':'Player','JOGADOR':'Player','BANKER':'Banker','BANCA':'Banker','TIE':'Tie','EMPATE':'Tie'},valid=[],bad=[];lines.forEach((line,i)=>{const value=map[line.toUpperCase()];if(value)valid.push(value);else bad.push(i+1)});if(!valid.length){alert('Não encontrei resultados válidos. Usa Player, Banker ou Tie.');return}const start=Date.now();valid.forEach((value,i)=>bacbo.push({value,time:start+i}));save();renderB();el('bBatch').value='';alert(valid.length+' ronda(s) importada(s).'+(bad.length?' Linhas ignoradas: '+bad.join(', '):''))};\nel('undoBacbo').onclick=()=>{bacbo.pop();save();renderB()};el('clearBacbo').onclick=()=>{if(confirm('Apagar todo o histórico Bac Bo deste dispositivo?')){bacbo=[];save();renderB()}};
 function showTab(name){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));el('aviator').classList.toggle('hidden',name!=='aviator');el('bacbo').classList.toggle('hidden',name!=='bacbo');}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
-// Navegação por gesto: escuta no documento inteiro para funcionar em qualquer painel.
+// Navegação por deslize: Pointer Events + touch fallback para Android.
 let swipeStart=null;
+function finishSwipe(x,y){
+ if(!swipeStart)return;
+ const dx=x-swipeStart.x,dy=y-swipeStart.y;swipeStart=null;
+ if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.15)return;
+ const target=dx<0?'bacbo':'aviator';
+ const active=el('bacbo').classList.contains('hidden')?'aviator':'bacbo';
+ if(target!==active)showTab(target);
+}
+document.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse')return;
+ swipeStart={x:e.clientX,y:e.clientY};
+},{passive:true});
+document.addEventListener('pointerup',e=>{
+ if(e.pointerType==='mouse')return;
+ finishSwipe(e.clientX,e.clientY);
+},{passive:true});
+document.addEventListener('pointercancel',()=>{swipeStart=null},{passive:true});
 document.addEventListener('touchstart',e=>{
  if(e.touches.length!==1){swipeStart=null;return}
  const t=e.touches[0];swipeStart={x:t.clientX,y:t.clientY};
 },{passive:true});
 document.addEventListener('touchend',e=>{
- if(!swipeStart||!e.changedTouches.length)return;
- const t=e.changedTouches[0],dx=t.clientX-swipeStart.x,dy=t.clientY-swipeStart.y;swipeStart=null;
- if(Math.abs(dx)<55||Math.abs(dx)<Math.abs(dy)*1.2)return;
- const target=dx<0?'bacbo':'aviator';
- const active=el('bacbo').classList.contains('hidden')?'aviator':'bacbo';
- if(target!==active)showTab(target);
+ if(e.changedTouches.length)finishSwipe(e.changedTouches[0].clientX,e.changedTouches[0].clientY);
 },{passive:true});
 document.addEventListener('touchcancel',()=>{swipeStart=null},{passive:true});
 el('export').onclick=()=>{const rows=[['jogo','resultado','data'],...aviator.map(x=>['Aviator',x.value+'x',new Date(x.time).toISOString()]),...bacbo.map(x=>['Bac Bo',x.value,new Date(x.time).toISOString()])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='mendi-casino-resultados.csv';a.click();URL.revokeObjectURL(a.href)};
